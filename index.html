@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BLOCKCRAFT</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#87c9ff;font-family:Arial,Helvetica,sans-serif;image-rendering:pixelated}canvas{display:block;width:100%;height:100%;cursor:crosshair}#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none}#cross:before,#cross:after{content:"";position:absolute;background:rgba(255,255,255,.9);box-shadow:0 0 1px #222}#cross:before{width:18px;height:3px;left:0;top:7.5px}#cross:after{height:18px;width:3px;left:7.5px;top:0}
+#hud{position:absolute;left:18px;top:16px;color:white;text-shadow:2px 2px 0 #333;font-weight:bold;pointer-events:none}#title{font-size:18px;letter-spacing:2px}#coords{font-size:12px;margin-top:5px}#hotbar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;background:rgba(20,20,20,.55);border:3px solid rgba(220,220,220,.75);padding:3px;border-radius:4px} .slot{width:48px;height:48px;margin:2px;border:2px solid #777;position:relative;color:white;text-shadow:1px 1px #111;font-size:10px;text-align:center}.slot.active{border:3px solid white;background:rgba(255,255,255,.15)}.cube{position:absolute;width:26px;height:26px;left:11px;top:7px;box-shadow:inset -5px -5px rgba(0,0,0,.2),inset 4px 4px rgba(255,255,255,.15);image-rendering:pixelated}.slot small{position:absolute;bottom:-1px;left:0;width:100%}.grass{background:#55a93a}.dirt{background:#80532d}.stone{background:#777}.wood{background:#9b6738}.leaf{background:#2e7d32}.brick{background:#a64d3c}.sand{background:#d8c17b}.glass{background:rgba(170,220,230,.72);border:2px solid #cfefff}
+#panel{position:absolute;right:14px;top:12px;color:white;text-shadow:1px 1px #333;text-align:right;font-size:12px;pointer-events:none}#help{position:absolute;left:50%;top:15px;transform:translateX(-50%);padding:7px 12px;border-radius:4px;color:white;background:rgba(0,0,0,.35);font-size:12px;pointer-events:none;transition:opacity .5s}
+#touch{display:none;position:absolute;inset:0;pointer-events:none}.joy{position:absolute;width:130px;height:130px;left:20px;bottom:30px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);pointer-events:auto}.knob{position:absolute;width:54px;height:54px;left:38px;top:38px;border-radius:50%;background:rgba(255,255,255,.35)}.breakbtn,.placebtn{position:absolute;right:25px;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.25);color:white;font-size:13px;font-weight:bold;pointer-events:auto}.breakbtn{bottom:112px}.placebtn{bottom:25px}
+@media(pointer:coarse),(max-width:700px){#touch{display:block}.slot{width:40px;height:40px}.slot .cube{width:21px;height:21px;left:7px}.hotbar{bottom:8px}#hud{top:8px}#help{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="cross"></div>
+<div id="hud"><div id="title">BLOCKCRAFT</div><div id="coords"></div></div>
+<div id="panel">WASD Move · Mouse Look<br>Click Mine · Right Place · 1–8 Select · Space Jump</div>
+<div id="help">Click to explore</div>
+<div id="hotbar"><div class="slot active" data-i="0"><i class="cube grass"></i><small>1</small></div><div class="slot" data-i="1"><i class="cube dirt"></i><small>2</small></div><div class="slot" data-i="2"><i class="cube stone"></i><small>3</small></div><div class="slot" data-i="3"><i class="cube wood"></i><small>4</small></div><div class="slot" data-i="4"><i class="cube leaf"></i><small>5</small></div><div class="slot" data-i="5"><i class="cube brick"></i><small>6</small></div><div class="slot" data-i="6"><i class="cube sand"></i><small>7</small></div><div class="slot" data-i="7"><i class="cube glass"></i><small>8</small></div></div>
+<div id="touch"><div class="joy" id="joy"><div class="knob" id="knob"></div></div><button class="breakbtn" id="mine">MINE</button><button class="placebtn" id="put">PLACE</button></div>
+<script>
+(()=>{'use strict';
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d',{alpha:false});
+let W,H,DPR=1;function resize(){DPR=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const BLOCK={GRASS:1,DIRT:2,STONE:3,WOOD:4,LEAF:5,BRICK:6,SAND:7,GLASS:8};
+const colors={1:['#65b94a','#4c9b36','#85cf5c'],2:['#8b5a32','#694228','#aa7444'],3:['#858585','#696969','#a7a7a7'],4:['#9a6538','#704425','#b47b43'],5:['#397e35','#286329','#51a547'],6:['#b75b48','#8f4437','#cd735e'],7:['#dac985','#bda968','#eddda1'],8:['#b9e7ed','#79bbc7','#d6f4f7']};
+const world=new Map();const key=(x,y,z)=>x+','+y+','+z;const rand=(x,z)=>{let n=Math.imul(x*374761393+z*668265263,1);n=(n^(n>>13))*1274126177;return (n^(n>>16))/2147483648};
+function heightAt(x,z){return 2+Math.floor((Math.sin(x*.38)*.9+Math.cos(z*.31)*.7+Math.sin((x+z)*.23)*.45+rand(x,z)*.8)+1)}
+for(let x=-24;x<=24;x++)for(let z=-24;z<=24;z++){let h=heightAt(x,z);for(let y=-1;y<h;y++){let t=y===h-1?BLOCK.GRASS:(y<h-3?BLOCK.STONE:BLOCK.DIRT);world.set(key(x,y,z),t)}if(Math.abs(rand(x,z))>.72&&x*x+z*z>25){let h0=h;for(let y=h;y<h+5;y++)world.set(key(x,y,z),BLOCK.WOOD);for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=3;dy<=6;dy++)if(Math.abs(dx)+Math.abs(dz)+Math.abs(dy-5)<5&&!world.has(key(x+dx,h0+dy,z+dz)))world.set(key(x+dx,h0+dy,z+dz),BLOCK.LEAF)}}
+// central clearing and brick house
+for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++)for(let y=heightAt(x,z);y<heightAt(x,z)+1;y++){};
+let spawn={x:.5,y:10,z:.5,yaw:0,pitch:-.12,vy:0,onGround:false};let player=spawn;const selected=[BLOCK.GRASS,BLOCK.DIRT,BLOCK.STONE,BLOCK.WOOD,BLOCK.LEAF,BLOCK.BLOCK=BLOCK.BRICK,BLOCK.SAND,BLOCK.GLASS];
+let sel=0,locked=false,mouse={x:0,y:0};
+canvas.addEventListener('click',()=>{if(!locked&&canvas.requestPointerLock)canvas.requestPointerLock();});document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(locked)document.getElementById('help').style.opacity='0'});
+addEventListener('mousemove',e=>{if(locked){player.yaw+=e.movementX*.0022;player.pitch=Math.max(-1.45,Math.min(1.45,player.pitch-e.movementY*.0022))}});
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(/^Digit[1-8]$/.test(e.code)){sel=+e.code.slice(5)-1;document.querySelectorAll('.slot').forEach((s,i)=>s.classList.toggle('active',i===sel))}});addEventListener('keyup',e=>keys[e.code]=false);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('mousedown',e=>{if(e.button===0)mine();if(e.button===2)place()});
+function ray(){const sy=Math.sin(player.yaw),cy=Math.cos(player.yaw),sp=Math.sin(player.pitch),cp=Math.cos(player.pitch);let dx=sy*cp,dz=-cy*cp,dy=sp;let px=player.x,py=player.y,pz=player.z;let hit=null,face=null,prev=null;for(let i=0;i<150;i++){let x=Math.floor(px),y=Math.floor(py),z=Math.floor(pz),b=world.get(key(x,y,z));if(b&&!(x===Math.floor(player.x)&&y===Math.floor(player.y)&&z===Math.floor(player.z))){hit={x,y,z,b};face={x:Math.floor(prev?.x??px),y:Math.floor(prev?.y??py),z:Math.floor(prev?.z??pz)};break}prev={x:px,y:py,z:pz};px+=dx*.055;py+=dy*.055;pz+=dz*.055}return hit?{...hit,prev}:null}
+function mine(){let r=ray();if(r){world.delete(key(r.x,r.y,r.z));}}
+function place(){let r=ray();if(r){let x=r.prev.x,y=r.prev.y,z=r.prev.z;x=Math.floor(x);y=Math.floor(y);z=Math.floor(z);if(Math.abs(x-player.x)<.6&&Math.abs(y-player.y)<1.7&&Math.abs(z-player.z)<.6)return;if(x>-25&&x<25&&z>-25&&z<25&&y>-2&&y<35)world.set(key(x,y,z),selected[sel])}}
+addEventListener('wheel',e=>{sel=(sel+(e.deltaY>0?1:-1)+8)%8;document.querySelectorAll('.slot').forEach((s,i)=>s.classList.toggle('active',i===sel))});
+function solid(x,y,z){let b=world.get(key(Math.floor(x),Math.floor(y),Math.floor(z)));return b&&b!==BLOCK.LEAF&&b!==BLOCK.GLASS}
+function cameraMove(dt){let sy=Math.sin(player.yaw),cy=Math.cos(player.yaw),speed=(keys.ShiftLeft?7:4.5)*dt,fx=(keys.KeyW?1:0)-(keys.KeyS?1:0),fz=(keys.KeyD?1:0)-(keys.KeyA?1:0);let dx=(sy*fx+cy*fz)*speed,dz=(-cy*fx+sy*fz)*speed;
+ if(!solid(player.x+dx,player.y-1.62,player.z))player.x+=dx;if(!solid(player.x,player.y-1.62,player.z+dz))player.z+=dz;
+ player.vy-=18*dt;if(keys.Space&&player.onGround){player.vy=7.2;player.onGround=false}player.y+=player.vy*dt;if(solid(player.x,player.y-1.62,player.z)){while(solid(player.x,player.y-1.62,player.z))player.y+=.05;player.vy=0;player.onGround=true}else if(solid(player.x,player.y+.15,player.z)){while(solid(player.x,player.y+.15,player.z))player.y-=.05;player.vy=0} }
+let last=performance.now();function project(x,y,z){let dx=x-player.x,dy=y-player.y,dz=z-player.z;let cy=Math.cos(player.yaw),sy=Math.sin(player.yaw);let rx=dx*cy-dz*sy,rz=dx*sy+dz*cy;let cp=Math.cos(player.pitch),sp=Math.sin(player.pitch);let yy=dy*cp-rz*sp,zz=dy*sp+rz*cp;if(zz<=.05)return null;let f=W*.9;return {x:W/2+rx*f/zz,y:H/2-yy*f/zz,s:1/zz*f}}
+function poly(points,fill,stroke){if(points.some(p=>!p))return;ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);ctx.closePath();ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}}
+function draw(){let now=performance.now(),dt=Math.min(.033,(now-last)/1000);last=now;cameraMove(dt);ctx.fillStyle='#77b9e8';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(W*.78,H*.12,42,0,7);ctx.fill();ctx.globalAlpha=.7;ctx.beginPath();ctx.arc(W*.78,H*.12,55,0,7);ctx.fill();ctx.globalAlpha=1;
+// draw sky gradient
+let gr=ctx.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#70b5e8');gr.addColorStop(.55,'#c9e7f5');gr.addColorStop(1,'#a4c990');ctx.fillStyle=gr;ctx.fillRect(0,0,W,H*.62);
+let verts=[];for(const k of world.keys()){let p=k.split(',').map(Number),x=p[0],y=p[1],z=p[2];let ex=x-player.x,ez=z-player.z;if(ex*ex+ez*ez>32*32)continue;let exposed=false;for(const d of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])if(!world.has(key(x+d[0],y+d[1],z+d[2])))exposed=true;if(exposed)verts.push({x,y,z,b:world.get(k),d:x*x+z*z})}
+verts.sort((a,b)=>((b.x-player.x)*(b.x-player.x)+(b.z-player.z)*(b.z-player.z))-((a.x-player.x)*(a.x-player.x)+(a.z-player.z)*(a.z-player.z)));
+for(const v of verts){let b=v.b,c=colors[b],x=v.x,y=v.y,z=v.z;let p=[project(x,y,z),project(x+1,y,z),project(x+1,y+1,z),project(x,y+1,z),project(x,y,z+1),project(x+1,y,z+1),project(x+1,y+1,z+1),project(x,y+1,z+1)];
+ // far-to-near rough painter: top and visible front faces
+ if(p[0]&&p[1]&&p[2]&&p[3]){let back=!world.has(key(x,y,z-1));if(back)poly([p[0],p[1],p[2],p[3]],c[1])}
+ if(p[4]&&p[5]&&p[6]&&p[7]){let front=!world.has(key(x,y,z+1));if(front)poly([p[4],p[5],p[6],p[7]],c[0])}
+ if(p[0]&&p[4]&&p[7]&&p[3]){let left=!world.has(key(x-1,y,z));if(left)poly([p[0],p[4],p[7],p[3]],c[1])}
+ if(p[1]&&p[5]&&p[6]&&p[2]){let right=!world.has(key(x+1,y,z));if(right)poly([p[1],p[5],p[6],p[2]],c[2])}
+ if(p[3]&&p[2]&&p[6]&&p[7]){let top=!world.has(key(x,y+1,z));if(top)poly([p[3],p[2],p[6],p[7]],c[2])}
+}
+ document.getElementById('coords').textContent=`X ${Math.floor(player.x)}  Y ${Math.floor(player.y)}  Z ${Math.floor(player.z)}`;requestAnimationFrame(draw)}
+// spawn at safe terrain position
+player.y=heightAt(0,0)+3;
+// mobile controls
+let joy=document.getElementById('joy'),knob=document.getElementById('knob'),joyId=null,jdx=0,jdy=0;joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(e.pointerId)});joy.addEventListener('pointermove',e=>{if(e.pointerId!==joyId)return;let r=joy.getBoundingRect(),x=e.clientX-r.left-65,y=e.clientY-r.top-65,l=Math.hypot(x,y)||1;m=Math.min(40,l);jdx=x/l*m/40;jdy=y/l*m/40;knob.style.transform=`translate(${jdx*38}px,${jdy*38}px)`});joy.addEventListener('pointerup',()=>{joyId=null;jdx=jdy=0;knob.style.transform=''});
+// inject touch movement into camera loop
+let old=cameraMove;cameraMove=function(dt){old(dt);let speed=4.5*dt;if(jdy||jdx){let sy=Math.sin(player.yaw),cy=Math.cos(player.yaw),fx=-jdy,fz=jdx;let dx=(sy*fx+cy*fz)*speed,dz=(-cy*fx+sy*fz)*speed;if(!solid(player.x+dx,player.y-1.62,player.z))player.x+=dx;if(!solid(player.x,player.y-1.62,player.z+dz))player.z+=dz}};
+document.getElementById('mine').addEventListener('pointerdown',e=>{e.preventDefault();mine()});document.getElementById('put').addEventListener('pointerdown',e=>{e.preventDefault();place()});
+// touch look
+let lookId=null,lastLX=0,lastLY=0;canvas.addEventListener('touchstart',e=>{let t=e.changedTouches[0];lookId=t.identifier;lastLX=t.clientX;lastLY=t.clientY},{passive:true});canvas.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===lookId){player.yaw+=(t.clientX-lastLX)*.006;player.pitch=Math.max(-1.45,Math.min(1.45,player.pitch-(t.clientY-lastLY)*.006));lastLX=t.clientX;lastLY=t.clientY}},{passive:false});
+draw();
+})();
+</script>
+</body>
+</html>
